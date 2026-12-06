@@ -244,6 +244,7 @@ import {
 import { ProjectFavicon } from "./ProjectFavicon";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useSplitViewActions } from "../hooks/useSplitViewActions";
 import {
   resolveSidebarRouteReveal,
   type SidebarRouteReveal,
@@ -984,6 +985,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
+  const { canOpenBeside, openBeside } = useSplitViewActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -2868,6 +2870,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 AuthOrchestrationOperateScope,
               ),
               canTriage: threadTriagePermitted(threadRef.environmentId),
+              canOpenInSplitView: canOpenBeside({ kind: "server", threadRef }),
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -2930,6 +2933,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-in-split-view":
+            if (isMobile) setOpenMobile(false);
+            await openBeside({ kind: "server", threadRef });
+            return;
           case "filter-by-project":
             if (threadProjectGroup) {
               setProjectScopeKeys(

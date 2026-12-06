@@ -68,11 +68,13 @@ import {
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
+  Columns2Icon,
   CornerLeftUpIcon,
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  Grid2x2Icon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -83,6 +85,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  SquareIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -300,6 +303,10 @@ import { readPullRequestListPreferences } from "~/components/pullRequest/pullReq
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import { useSplitViewActions } from "../hooks/useSplitViewActions";
+import { useSplitViewStore } from "../splitViewStore";
+import { SPLIT_VIEW_MEDIA_QUERY } from "./splitView/splitPaneContext";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -542,6 +549,10 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const { setPaneCount } = useSplitViewActions();
+  // A stored single view is empty, and still one pane on screen.
+  const splitPaneCount = useSplitViewStore((store) => Math.max(1, store.layout.panes.length));
+  const canSplitView = useMediaQuery(SPLIT_VIEW_MEDIA_QUERY);
   const projects = useProjects();
   const referenceThreadRef =
     pathname === "/pull-requests"
@@ -1716,6 +1727,40 @@ function OpenCommandPaletteDialog(props: {
   }
 
   actionItems.push(...currentThreadActionItems);
+
+  if (canSplitView && paletteRouteTarget !== null) {
+    const splitViewSearchTerms = ["split view", "side by side", "grid", "panes", "layout"];
+    if (splitPaneCount !== 2) {
+      actionItems.push({
+        kind: "action",
+        value: "action:split-view-side-by-side",
+        searchTerms: [...splitViewSearchTerms, "two", "columns"],
+        title: gt`Split view: side by side`,
+        icon: <Columns2Icon className={ITEM_ICON_CLASS} />,
+        run: async () => setPaneCount(2),
+      });
+    }
+    if (splitPaneCount < 4) {
+      actionItems.push({
+        kind: "action",
+        value: "action:split-view-grid",
+        searchTerms: [...splitViewSearchTerms, "four", "2x2"],
+        title: gt`Split view: grid`,
+        icon: <Grid2x2Icon className={ITEM_ICON_CLASS} />,
+        run: async () => setPaneCount(4),
+      });
+    }
+    if (splitPaneCount > 1) {
+      actionItems.push({
+        kind: "action",
+        value: "action:split-view-single",
+        searchTerms: [...splitViewSearchTerms, "single", "close", "exit", "one"],
+        title: gt`Split view: single thread`,
+        icon: <SquareIcon className={ITEM_ICON_CLASS} />,
+        run: async () => setPaneCount(1),
+      });
+    }
+  }
 
   actionItems.push({
     kind: "action",

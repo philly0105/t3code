@@ -10,10 +10,12 @@ import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
+import { SplitViewControls } from "./splitView/SplitViewControls";
+import { useSplitPane } from "./splitView/splitPaneContext";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
-import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
+import { useStableCallback } from "../hooks/useStableCallback";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import {
   useEnvironmentThreadRefs,
@@ -58,11 +60,25 @@ export function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: 
 export function ThreadRouteView({
   target,
   background = false,
+  focused = true,
+  alone = true,
+  onRedirect,
 }: {
   target: ThreadRouteTarget;
   background?: boolean;
+  /** False for a split view pane the route does not name. */
+  focused?: boolean;
+  /** Whether this is the only thread view on screen. */
+  alone?: boolean;
+  /**
+   * Split view panes take over where this view would navigate, since only the focused pane owns
+   * the route: called with the thread to show instead, or null when there is none.
+   */
+  onRedirect?: (to: ScopedThreadRef | null) => void;
 }) {
   const navigate = useNavigate();
+  const paneOwnsRedirects = onRedirect !== undefined;
+  const redirectPane = useStableCallback((to: ScopedThreadRef | null) => onRedirect?.(to));
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
   const draftId = target.kind === "draft" ? target.draftId : null;
@@ -160,7 +176,8 @@ export function ThreadRouteView({
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (environmentHasAnyThreads && !background && !navigating) {
-        void navigate({ to: "/", replace: true });
+        if (paneOwnsRedirects) redirectPane(null);
+        else void navigate({ to: "/", replace: true });
       }
     }
   }, [
@@ -169,12 +186,15 @@ export function ThreadRouteView({
     environmentHasAnyThreads,
     navigate,
     navigating,
+    paneOwnsRedirects,
+    redirectPane,
     renderState,
     target,
   ]);
 
   let view: React.ReactNode = null;
-  let redirect: React.ReactNode = null;
+  // Where to go instead of showing this target: a thread, or "home" when there is none.
+  let redirect: ScopedThreadRef | "home" | null = null;
   if (target.kind === "draft") {
     if (
       draftSession &&
@@ -183,7 +203,7 @@ export function ThreadRouteView({
       )
     ) {
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
-      redirect = <Navigate to="/" replace />;
+      redirect = "home";
     } else if (draftSession) {
       view = (
         <ChatView
@@ -192,21 +212,16 @@ export function ThreadRouteView({
           environmentId={draftSession.environmentId}
           threadId={draftSession.threadId}
           routeKind="draft"
-          forceExpandedMobileComposer
+          // Its view transition names must stay unique in the document.
+          forceExpandedMobileComposer={alone}
         />
       );
     } else if (draftRedirect && hiddenKeys.has(threadKey(draftRedirect))) {
       // Back to a promoted draft whose thread is now hidden: never mount it.
-      redirect = <Navigate to="/" replace />;
+      redirect = "home";
     } else if (draftRedirect && hidingAnywhere && draftRedirectShell === null) {
       // While hiding, a thread outside the live list is judged by the server route, unmounted here.
-      redirect = (
-        <Navigate
-          to="/$environmentId/$threadId"
-          params={buildThreadRouteParams(draftRedirect)}
-          replace
-        />
-      );
+      redirect = draftRedirect;
     } else if (draftRedirect) {
       // Same slot and key as the server route renders, so the swap keeps this instance.
       view = (
@@ -217,23 +232,22 @@ export function ThreadRouteView({
           routeKind="server"
         />
       );
-      redirect = (
-        <Navigate
-          to="/$environmentId/$threadId"
-          params={buildThreadRouteParams(draftRedirect)}
-          replace
-        />
-      );
+      redirect = draftRedirect;
     } else {
-      redirect = <Navigate to="/" replace />;
+      redirect = "home";
     }
   } else if (renderState === "unreachable") {
-    view = <UnreachableEnvironmentState />;
+    view = (
+      <>
+        <SplitPaneFallbackHeader />
+        <UnreachableEnvironmentState />
+      </>
+    );
   } else if (hiddenByTagFilter) {
-    redirect = <Navigate to="/" replace />;
+    redirect = "home";
   } else if (offShellBlocked) {
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
-    if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
+    if (bootstrapComplete && unlistedThread !== null) redirect = "home";
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (
       <ChatView
@@ -246,15 +260,49 @@ export function ThreadRouteView({
   }
 
   return (
-    <SidebarInset
-      className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
-      inert={background}
-    >
-      <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+    <>
+      <BackgroundThreadContext value={background || !focused}>
+        <HiddenThreadContext value={background}>
+          {view ?? <SplitPaneFallbackHeader />}
+        </HiddenThreadContext>
       </BackgroundThreadContext>
-      {background ? null : redirect}
-    </SidebarInset>
+      {background || redirect === null ? null : paneOwnsRedirects ? (
+        <PaneRedirect to={redirect === "home" ? null : redirect} onRedirect={redirectPane} />
+      ) : redirect === "home" ? (
+        <Navigate to="/" replace />
+      ) : (
+        <Navigate
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(redirect)}
+          replace
+        />
+      )}
+    </>
+  );
+}
+
+/** Reports a split view pane's redirect once per destination, as `Navigate` does for the route. */
+function PaneRedirect(props: {
+  to: ScopedThreadRef | null;
+  onRedirect: (to: ScopedThreadRef | null) => void;
+}) {
+  const { onRedirect } = props;
+  const toKey = props.to === null ? null : scopedThreadKey(props.to);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the pane's redirect to the split layout, which moves the pane where a route navigation would move the page
+  useEffect(() => {
+    onRedirect(toKey === null ? null : parseScopedThreadKey(toKey));
+  }, [onRedirect, toKey]);
+  return null;
+}
+
+/** Keeps a split view pane closable while it has no chat header to carry the controls. */
+function SplitPaneFallbackHeader() {
+  const pane = useSplitPane();
+  if (pane.paneCount <= 1) return null;
+  return (
+    <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center justify-end px-3 wco:pr-(--workspace-native-controls-inset)">
+      <SplitViewControls />
+    </div>
   );
 }
 

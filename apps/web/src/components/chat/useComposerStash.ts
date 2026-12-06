@@ -75,6 +75,7 @@ import {
   useState,
 } from "react";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
+import { useSplitPane } from "../splitView/splitPaneContext";
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { isSideChatCommandTarget, isSideChatShortcutTarget } from "./useChatShortcuts";
@@ -902,6 +903,9 @@ export function useComposerStash(input: {
   // Capture phase while the composer is mounted, so Mod+S never reaches the browser's save
   // dialog even when a focused widget (the model picker search) stops the key.
   const hiddenThread = use(HiddenThreadContext);
+  // An unfocused split view pane is a background thread without being a side chat, so it must
+  // not claim a side chat's keys.
+  const { focused: paneFocused } = useSplitPane();
   const readShortcutContext = useStableCallback(() => ({
     terminalOpen: Boolean(
       selectThreadTerminalUiState(
@@ -912,7 +916,7 @@ export function useComposerStash(input: {
   }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the capture-phase stash shortcut with the command registry while the composer is mounted
   useEffect(() => {
-    if (hiddenThread) return;
+    if (hiddenThread || !paneFocused) return;
     return registerCommands(
       { "composer.stash": handleStashShortcut },
       {
@@ -922,7 +926,7 @@ export function useComposerStash(input: {
         when: (event) => isSideChatShortcutTarget(event.target) === embedded,
       },
     );
-  }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext]);
+  }, [embedded, hiddenThread, handleStashShortcut, paneFocused, readShortcutContext]);
 
   return {
     stashQueue,
