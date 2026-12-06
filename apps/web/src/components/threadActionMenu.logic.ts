@@ -9,6 +9,7 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "open-in-split-view"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -111,6 +112,8 @@ export interface ThreadActionMenuState {
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
   readonly isPoppedOut?: boolean;
+  /** True where a new split view pane can open: thread not on screen yet, a free slot, a wide window. */
+  readonly canOpenInSplitView?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
@@ -169,6 +172,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "organize",
     "hand-off",
     "popout",
+    "open-in-split-view",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -502,6 +506,9 @@ export function buildSidebarThreadMenuItems(
             },
           ]
         : []),
+      ...(state.canOpenInSplitView
+        ? [{ id: "open-in-split-view" as const, label: resolve(msg("Open in split view")) }]
+        : []),
       ...submenuOrSingle(
         {
           id: "hand-off",
@@ -559,6 +566,15 @@ export function buildThreadActionMenuItems(
             id: "popout" as const,
             label: resolve(msg("Pop out into window")),
             icon: "square-arrow-out-up-right",
+          },
+        ]
+      : []),
+    ...(state.canOpenInSplitView
+      ? [
+          {
+            id: "open-in-split-view" as const,
+            label: resolve(msg("Open in split view")),
+            icon: "columns-2",
           },
         ]
       : []),

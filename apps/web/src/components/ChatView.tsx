@@ -192,6 +192,7 @@ import {
   useState,
 } from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
+import { useSplitPane } from "./splitView/splitPaneContext";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   assistantCitationFromLocation,
@@ -638,6 +639,10 @@ export default function ChatView(props: ChatViewProps) {
   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
   // only the main window's chat follows the app's route and takes app-wide actions.
   const poppedOut = !embedded && view !== window;
+  // In split view a thread shares the window with others; only the focused pane's thread owns
+  // window-level focus, paste and overlays.
+  const { focused: paneFocused, paneCount } = useSplitPane();
+  const inSplitView = paneCount > 1;
   const panelHostWorktreePath = useQuietThreadShellSelector(
     parentPanel?.hostRef ?? null,
     selectShellWorktreePath,
@@ -978,7 +983,8 @@ export default function ChatView(props: ChatViewProps) {
     view.addEventListener("dragend", clearWorkspaceFileDrag);
     return () => view.removeEventListener("dragend", clearWorkspaceFileDrag);
   }, [isWorkspaceFileDragActive, view]);
-  const prefersPlanSidebarSheet = useRightPanelSheetLayout();
+  // A split view pane is as narrow as a small window, so its right panel is a sheet too.
+  const prefersPlanSidebarSheet = useRightPanelSheetLayout() || inSplitView;
   const isMobileViewport = useMediaQuery("max-sm");
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
@@ -1319,7 +1325,8 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelState = poppedOut
     ? withoutConversationSurfaces(storedRightPanelState)
     : storedRightPanelState;
-  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+  const shouldUsePlanSidebarSheet =
+    inSplitView || (prefersPlanSidebarSheet && rightPanelState.maximized !== true);
   const activeRightPanelSurface = rightPanelState.isOpen
     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
       null)
@@ -1335,7 +1342,20 @@ export default function ChatView(props: ChatViewProps) {
   );
   const canReuseTerminal = activeThreadKnownSessionsRaw !== null;
   const previewPanelOpen = activeRightPanelSurface?.kind === "preview" && browserAvailable;
-  const rightPanelOpen = rightPanelState.isOpen;
+  const rightPanelOpen = rightPanelState.isOpen && paneFocused;
+  const closeRightPanelForSplitView = useStableCallback(() => {
+    if (activeThreadRef && rightPanelState.isOpen) {
+      useRightPanelStore.getState().close(activeThreadRef);
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes this thread's right panel on entering split view, where the open panel would turn into a sheet over the other panes
+  useEffect(() => {
+    if (inSplitView && !embedded) closeRightPanelForSplitView();
+  }, [closeRightPanelForSplitView, embedded, inSplitView]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes this thread's right panel when its pane loses focus, so the sheet does not return by itself with the focus
+  useEffect(() => {
+    if (inSplitView && !embedded && !paneFocused) closeRightPanelForSplitView();
+  }, [closeRightPanelForSplitView, embedded, inSplitView, paneFocused]);
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
   // `usePanelPresence` keeps the last open value and compares it by identity, so it takes the
@@ -2273,8 +2293,11 @@ export default function ChatView(props: ChatViewProps) {
   const onInterruptStable = useStableCallback(onInterrupt);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
-    () => (embedded || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
-    [embedded, poppedOut, focusComposerStable],
+    () =>
+      embedded || poppedOut || !paneFocused
+        ? undefined
+        : subscribeSnapShotComposerFocus(focusComposerStable),
+    [embedded, poppedOut, focusComposerStable, paneFocused],
   );
   const insertArtifactTemplate = (template: CodexArtifactTemplate) => {
     const composer = composerRef.current;
@@ -2631,10 +2654,16 @@ export default function ChatView(props: ChatViewProps) {
     setTimelineAnchor,
   });
 
+  // A pane focused after its thread opened was clicked, and the click already put focus where
+  // the user wants it, so only the pane focused at thread entry restores focus.
+  const [threadEntry, setThreadEntry] = useState({ key: activeThreadKey, paneFocused });
+  if (threadEntry.key !== activeThreadKey) {
+    setThreadEntry({ key: activeThreadKey, paneFocused });
+  }
   useFocusComposerOnThreadOpen(
     activeThreadRef,
     workspaceLayoutElement,
-    !embedded,
+    !embedded && threadEntry.paneFocused,
     terminalUiState.terminalOpen,
     isCoarsePointer ? ignoreComposerFocus : focusComposerStable,
   );
@@ -2643,6 +2672,7 @@ export default function ChatView(props: ChatViewProps) {
   useEffect(() => {
     if (
       embedded ||
+      !paneFocused ||
       !activeThread?.id ||
       terminalUiState.terminalOpen ||
       isMobileViewport ||
@@ -2689,6 +2719,7 @@ export default function ChatView(props: ChatViewProps) {
     focusComposerStable,
     isCoarsePointer,
     isMobileViewport,
+    paneFocused,
     terminalUiState.terminalOpen,
     view,
   ]);
@@ -3487,7 +3518,7 @@ export default function ChatView(props: ChatViewProps) {
     copyActiveThreadReferenceStable,
   ]);
 
-  usePasteToFocusComposer(embedded ? null : activeThreadId, composerRef);
+  usePasteToFocusComposer(embedded || !paneFocused ? null : activeThreadId, composerRef);
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
@@ -4900,6 +4931,7 @@ export default function ChatView(props: ChatViewProps) {
             closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
             keybindings={keybindings}
             onAddTerminalContext={addTerminalContextToDraftStable}
+            keepHiddenThreads={!inSplitView}
           />
         )}
         {activeThreadRef && !embedded ? (
@@ -4997,9 +5029,10 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath={activeThread?.worktreePath ?? null}
         onConfirm={onConfirmRevertStable}
       />
-      {embedded ? null : <LinkPullRequestDialogHost />}
+      {embedded || !paneFocused ? null : <LinkPullRequestDialogHost />}
       {/* A side chat's files open over its parent. A workflow step's thread has no parent chat. */}
       {!activeThreadRef ||
+      !paneFocused ||
       (parentPanel && scopedThreadKey(parentPanel.hostRef) !== activeThreadKey) ? null : (
         <ThreadFilePreviewDialogHost
           threadRef={activeThreadRef}
