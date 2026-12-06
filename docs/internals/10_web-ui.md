@@ -39,6 +39,23 @@ Build new UI the same way. Compose or extend a component instead of copying its 
 When a call site repeats a treatment another one already uses, make it a variant or a slot on the
 shared component. A new composer banner or notice uses the `ComposerBanner` slots.
 
+## Split view
+
+[`ThreadWorkspace`](../../apps/web/src/components/splitView/ThreadWorkspace.tsx) renders the chat
+area at the `_chat` layout route: one pane normally, up to four in
+[split view](../user/split-view.md). The routed thread is always the focused pane, so whatever
+follows the route (sidebar highlight, shortcuts, command palette) follows focus without knowing
+about panes. The other panes live in
+[`splitViewStore`](../../apps/web/src/splitViewStore.ts), a client-side store persisted to local
+storage. Panes are keyed by pane id, so changing focus or swapping a pane's thread never remounts
+its `ChatView`.
+
+An unfocused pane renders under `BackgroundThreadContext`, the same flag a thread kept under
+Settings uses, so anything already gated on it stands down. Gate new window-level listeners and
+singletons on that context, or on `useSplitPane().focused` when a backgrounded modal should keep
+them. A pane's redirects (draft promotion, a deleted thread) go to the split layout rather than
+the router unless the pane is the only one.
+
 ## Handlers in large components
 
 V8 gives every closure created in one render a single shared scope. A memoized handler keeps

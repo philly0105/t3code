@@ -35,6 +35,11 @@ interface ChatTerminalDrawersProps {
   readonly closeShortcutLabel: string | undefined;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  /**
+   * False in split view, where another pane may show one of the recent threads: a thread's
+   * terminal sessions must mount in one place only.
+   */
+  readonly keepHiddenThreads: boolean;
 }
 
 /**
@@ -82,7 +87,9 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
   })();
   const reconciledMountedTerminalThreadKeys = reconcileMountedTerminalThreadIds({
     currentThreadIds: mountedTerminalThreadKeys,
-    openThreadIds: existingOpenTerminalThreadKeys,
+    openThreadIds: props.keepHiddenThreads
+      ? existingOpenTerminalThreadKeys
+      : existingOpenTerminalThreadKeys.filter((threadKey) => threadKey === activeThreadKey),
     activeThreadId: activeThreadKey,
     activeThreadTerminalOpen: activeTerminalDrawerPresence.present,
     maxHiddenThreadCount: MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,

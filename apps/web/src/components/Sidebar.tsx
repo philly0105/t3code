@@ -240,6 +240,7 @@ import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { useSplitViewActions } from "../hooks/useSplitViewActions";
 import {
   resolveSidebarRouteReveal,
   type SidebarRouteReveal,
@@ -1043,6 +1044,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     archiveThread,
     deleteThread,
   } = useThreadActions();
+  const { canOpenBeside, openBeside } = useSplitViewActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
@@ -3344,6 +3346,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
+                canOpenInSplitView: canOpenBeside({ kind: "server", threadRef }),
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,
@@ -3404,6 +3407,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-in-split-view":
+            if (isMobile) setOpenMobile(false);
+            await openBeside({ kind: "server", threadRef });
+            return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;

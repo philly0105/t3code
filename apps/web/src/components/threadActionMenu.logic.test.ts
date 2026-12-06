@@ -82,6 +82,15 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
   });
+
+  it("offers split view only where a pane can open, read-only clients included", () => {
+    const find = (state: ThreadActionMenuState) =>
+      buildThreadActionMenuItems(state).find((item) => item.id === "open-in-split-view");
+    expect(find(baseState)).toBeUndefined();
+    expect(find({ ...baseState, canOperate: false, canOpenInSplitView: true })?.disabled).not.toBe(
+      true,
+    );
+  });
 });
 
 describe("buildSidebarThreadMenuItems", () => {
@@ -113,5 +122,14 @@ describe("buildSidebarThreadMenuItems", () => {
       "archive",
       "delete",
     ]);
+  });
+
+  it("offers split view only when a pane can open", () => {
+    const ids = (canOpenInSplitView: boolean) =>
+      buildSidebarThreadMenuItems({ ...baseState, confirmsDelete: true, canOpenInSplitView }).map(
+        (item) => item.id,
+      );
+    expect(ids(true)).toContain("open-in-split-view");
+    expect(ids(false)).not.toContain("open-in-split-view");
   });
 });
