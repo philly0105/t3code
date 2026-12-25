@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_RELAY_OTLP_TRACES_TOKEN: string;
   readonly T3CODE_DESKTOP_UPDATE_REPOSITORY: string;
   readonly APP_VERSION: string;
+  /** Local patch: address of the CLIProxyAPI quota service behind Usage → Proxy. */
+  readonly VITE_PROXY_USAGE_URL?: string;
 }
 
 interface ImportMeta {
