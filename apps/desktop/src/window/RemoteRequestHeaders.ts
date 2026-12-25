@@ -10,6 +10,8 @@ export interface MainWindowRequestHeaderPolicy {
   readonly mainWebContentsId: number;
   readonly clerkFrontendApiHostname?: string | undefined;
   readonly devServerOrigin?: string | undefined;
+  /** Local patch: the Usage → Proxy service answers CORS only when it sees the Desktop origin. */
+  readonly proxyUsageOrigin?: string | undefined;
   readonly isDevelopment: boolean;
 }
 
@@ -77,6 +79,7 @@ function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: 
   ) {
     return true;
   }
+  if (policy.proxyUsageOrigin !== undefined && url.origin === policy.proxyUsageOrigin) return true;
   if (!policy.isDevelopment) return false;
   if (policy.devServerOrigin !== undefined && toHttpOrigin(url) === policy.devServerOrigin) {
     return true;

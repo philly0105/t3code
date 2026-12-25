@@ -63,6 +63,8 @@ import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { renderHtml } from "../DesktopHtml.ts";
 import connectingTemplate from "./connecting.html?raw";
 
+declare const __T3CODE_BUILD_PROXY_USAGE_URL__: string | undefined;
+
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
@@ -1317,6 +1319,10 @@ export const make = Effect.gen(function* () {
         devServerOrigin: Option.getOrUndefined(
           Option.map(environment.devServerUrl, (url) => url.origin),
         ),
+        proxyUsageOrigin:
+          typeof __T3CODE_BUILD_PROXY_USAGE_URL__ === "undefined"
+            ? undefined
+            : URL.parse(__T3CODE_BUILD_PROXY_USAGE_URL__)?.origin,
         isDevelopment: environment.isDevelopment,
       },
     );

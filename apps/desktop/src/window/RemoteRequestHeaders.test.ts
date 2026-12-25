@@ -70,6 +70,21 @@ describe("RemoteRequestHeaders", () => {
     }
   });
 
+  it("preserves Origin only for the configured proxy usage service", () => {
+    const strip = (url: string) =>
+      stripDesktopOriginHeaders(
+        { ...packagedPolicy, proxyUsageOrigin: "http://proxy.example.com:8318" },
+        {
+          url,
+          webContentsId: 42,
+          frame: { parent: null },
+          requestHeaders: { Origin: "t3code://app" },
+        },
+      );
+    assert.isUndefined(strip("http://proxy.example.com:8318/details?fresh"));
+    assert.deepEqual(strip("http://proxy.example.com:3773/details"), {});
+  });
+
   it("never touches sandboxed iframes (Origin: null), subframes, or other webContents", () => {
     assert.isUndefined(
       stripDesktopOriginHeaders(packagedPolicy, {
